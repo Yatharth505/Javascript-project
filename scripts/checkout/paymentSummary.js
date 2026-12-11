@@ -1,192 +1,55 @@
-import {
-  calculateCartQuantity,
-  carts,
-  removeFromCart,
-  updateQuantity,
-  updateDeliveryOption,
-} from "../../data/carts.js";
-import { products } from "../../data/products.js";
+import { carts } from "../../data/carts.js";
+import { getProduct } from "../../data/products.js";
+import { getDeliveryOption } from "../../data/deliveryOptions.js";
 import { formatCurrency } from "../utils/money.js";
-import dayjs from "https://unpkg.com/supersimpledev@8.5.0/dayjs/esm/index.js";
-import { deliveryOptions } from "../../data/deliveryOptions.js";
 
-const today = dayjs();
-const deliveryDate = today.add(7, "days");
-console.log(deliveryDate.format("dddd, MMMM D"));
-
-export function renderOrderSummary() {
-  let cartSummaryHTML = "";
+export function renderPaymentSummary() {
+  let productPriceCents = 0;
+  let shippingPriceCents = 0;
 
   carts.forEach((cartItem) => {
-    const productId = cartItem.productId;
+    let product = getProduct(cartItem.productId);
+    productPriceCents += product.priceCents * cartItem.quantity;
 
-    let matchingProduct;
+    const deliverOption = getDeliveryOption(cartItem.deliveryOptionId);
+    shippingPriceCents += deliverOption.priceCents;
+  });
+  const totalBeforeTaxCents = productPriceCents + shippingPriceCents;
+  const TaxCents = totalBeforeTaxCents * 0.1;
+  const totalCents = TaxCents + totalBeforeTaxCents;
 
-    products.forEach((product) => {
-      if (product.id === productId) {
-        matchingProduct = product;
-      }
-    });
+  const paymentSummaryHTML = `
+    <div class="payment-summary-title">Order Summary</div>
 
-    const deliveryOptionId = cartItem.deliveryOptionId;
-    let deliveryOption;
-
-    deliveryOptions.forEach((option) => {
-      if (option.id === deliveryOptionId) {
-        deliveryOption = option;
-      }
-    });
-
-    const today = dayjs();
-    const deliveryDate = today.add(deliveryOption.deliveryDays, "days");
-    const dateString = deliveryDate.format("dddd, MMMM D");
-
-    cartSummaryHTML += `<div class="cart-item-container 
-    js-cart-item-container-${matchingProduct.id}">
-    <div class="delivery-date">Delivery date: ${dateString}</div>
-
-    <div class="cart-item-details-grid">
-      <img
-        class="product-image"
-        src="${matchingProduct.image}"
-      />
-
-      <div class="cart-item-details">
-        <div class="product-name">
-          ${matchingProduct.name}
+        <div class="payment-summary-row">
+            <div>Items (3):</div>
+            <div class="payment-summary-money">$${formatCurrency(productPriceCents)}</div>
         </div>
-        <div class="product-price">$${formatCurrency(matchingProduct.priceCents)}</div>
-        <div class="product-quantity">
-          <span>
-            Quantity: <span class="quantity-label js-quantity-label-${matchingProduct.id}"
-            >${cartItem.quantity}</span>
-          </span>
-          <span class="update-quantity-link link-primary js-update-quantity-link"
-            data-product-id = ${matchingProduct.id}>Update</span>
-          <input class="quantity-input js-quantity-input-${matchingProduct.id}"
-            data-product-id = ${matchingProduct.id}>
-          <span class="save-quantity-link link-primary js-save-quantity-link"
-            data-product-id = ${matchingProduct.id}>Save</span>
-          <span class="delete-quantity-link link-primary js-delete-link" 
-            data-product-id = "${matchingProduct.id}">Delete</span>
+
+        <div class="payment-summary-row">
+            <div>Shipping &amp; handling:</div>
+            <div class="payment-summary-money">$${formatCurrency(shippingPriceCents)}</div>
         </div>
-      </div>
 
-      <div class="delivery-options">
-        <div class="delivery-options-title">Choose a delivery option:</div>
-        ${deliveryOptionsHTML(matchingProduct, cartItem)}
-      </div>
-    </div>
-  </div>`;
-  });
+        <div class="payment-summary-row subtotal-row">
+            <div>Total before tax:</div>
+            <div class="payment-summary-money">$${formatCurrency(totalBeforeTaxCents)}</div>
+        </div>
 
-  function deliveryOptionsHTML(matchingProduct, cartItem) {
-    let html = "";
-    deliveryOptions.forEach((deliveryOption) => {
-      const today = dayjs();
-      const deliveryDate = today.add(deliveryOption.deliveryDays, "days");
-      const dateString = deliveryDate.format("dddd, MMMM D");
-      const priceString =
-        deliveryOption.priceCents === 0
-          ? "FREE"
-          : `$${formatCurrency(deliveryOption.priceCents)} -`;
-      const isChecked = deliveryOption.id === cartItem.deliveryOptionId;
+        <div class="payment-summary-row">
+            <div>Estimated tax (10%):</div>
+            <div class="payment-summary-money">$${formatCurrency(TaxCents)}</div>
+        </div>
 
-      html += `<div class="delivery-option js-delivery-option"
-              data-product-id = "${matchingProduct.id}"
-              data-delivery-option-id = "${deliveryOption.id}">
-              <input
-                type="radio"
-                ${isChecked ? "Checked" : ""}
-                class="delivery-option-input"
-                name="delivery-option-${matchingProduct.id}"
-              />
-              <div>
-                <div class="delivery-option-date">${dateString}</div>
-                <div class="delivery-option-price">${priceString} Shipping</div>
-              </div>
-            </div>`;
-    });
+        <div class="payment-summary-row total-row">
+            <div>Order total:</div>
+            <div class="payment-summary-money">$${formatCurrency(totalCents)}</div>
+        </div>
 
-    return html;
-  }
+        <button class="place-order-button button-primary">
+            Place your order
+        </button>
+  `;
 
-  document.querySelector(".js-order-summary").innerHTML = cartSummaryHTML;
-
-  document.querySelectorAll(".js-delete-link").forEach((link) => {
-    link.addEventListener("click", () => {
-      const productId = link.dataset.productId;
-      removeFromCart(productId);
-
-      document.querySelector(`.js-cart-item-container-${productId}`).remove();
-      updateCartQuantity();
-    });
-  });
-
-  document.querySelectorAll(".js-update-quantity-link").forEach((link) => {
-    link.addEventListener("click", () => {
-      const productId = link.dataset.productId;
-      const container = document.querySelector(
-        `.js-cart-item-container-${productId}`,
-      );
-      container.classList.add("is-editing-quantity");
-    });
-  });
-
-  document.querySelectorAll(".js-save-quantity-link").forEach((link) => {
-    link.addEventListener("click", () => {
-      inputUpdate(link);
-    });
-  });
-
-  document.querySelectorAll(".quantity-input").forEach((input) => {
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        inputUpdate(input);
-      }
-    });
-  });
-
-  function inputUpdate(input) {
-    const productId = input.dataset.productId;
-
-    const inputQuantity = document.querySelector(
-      `.js-quantity-input-${productId}`,
-    );
-
-    const newQuantity = Number(inputQuantity.value);
-
-    if (newQuantity <= 0 || newQuantity >= 1000) {
-      alert("Quantity must be between 0 and 1000");
-      return;
-    }
-
-    updateQuantity(productId, newQuantity);
-
-    const container = document.querySelector(
-      `.js-cart-item-container-${productId}`,
-    );
-    container.classList.remove("is-editing-quantity");
-
-    const quantityLabel = document.querySelector(
-      `.js-quantity-label-${productId}`,
-    );
-    quantityLabel.innerHTML = newQuantity;
-
-    updateCartQuantity();
-  }
-
-  document.querySelectorAll(".js-delivery-option").forEach((element) => {
-    element.addEventListener("click", () => {
-      const { productId, deliveryOptionId } = element.dataset;
-      updateDeliveryOption(productId, deliveryOptionId);
-      renderOrderSummary();
-    });
-  });
-}
-export function updateCartQuantity() {
-  const cartQuantity = calculateCartQuantity();
-
-  document.querySelector(".js-return-to-home-link").innerHTML =
-    `${cartQuantity} items`;
+  document.querySelector(".js-payment-summary").innerHTML = paymentSummaryHTML;
 }

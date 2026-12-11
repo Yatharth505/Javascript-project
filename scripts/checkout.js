@@ -1,8 +1,5 @@
-import {
-  renderOrderSummary,
-  updateCartQuantity,
-} from "./checkout/paymentSummary.js";
-
-updateCartQuantity();
+import { renderOrderSummary } from "./checkout/orderSummary.js";
+import { renderPaymentSummary } from "./checkout/paymentSummary.js";
 
 renderOrderSummary();
+renderPaymentSummary();
